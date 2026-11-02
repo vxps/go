@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
+	"log"
 )
 
 type Budget struct {
@@ -16,15 +16,36 @@ type Budget struct {
 var budgets = make(map[string]Budget)
 
 func GetBudgets() map[string]Budget {
-	return maps.Clone(budgets)
+	items, err := ListBudgets()
+	if err != nil {
+		log.Printf("GetBudgets: %v", err)
+		return map[string]Budget{}
+	}
+
+	result := make(map[string]Budget, len(items))
+
+	for _, b := range items {
+		result[b.Category] = b
+	}
+
+	return result
 }
 
 func SetBudget(b Budget) error {
-	if err := CheckValid(&b); err != nil {
-		return fmt.Errorf("invalid budget: %w", err)
+	if err := b.Validate(); err != nil {
+		return err
 	}
-	budgets[b.Category] = b
-	return nil
+
+	_, err := DB.Exec(`
+		INSERT INTO budgets (category, limit_amount, period)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (category)
+		DO UPDATE SET
+			limit_amount = EXCLUDED.limit_amount,
+			period = EXCLUDED.period
+	`, b.Category, b.Limit, b.Period)
+
+	return err
 }
 
 func LoadBudgets(r io.Reader) error {
@@ -47,4 +68,39 @@ func LoadBudgets(r io.Reader) error {
 	}
 
 	return nil
+}
+
+func ListBudgets() ([]Budget, error) {
+	rows, err := DB.Query(`
+		SELECT category, limit_amount::double precision, period
+		FROM budgets
+		ORDER BY category
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []Budget
+
+	for rows.Next() {
+		var b Budget
+
+		err := rows.Scan(
+			&b.Category,
+			&b.Limit,
+			&b.Period,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		result = append(result, b)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }

@@ -53,14 +53,18 @@ func SetBudget(w http.ResponseWriter, r *http.Request) {
 
 func GetTransaction(w http.ResponseWriter, r *http.Request) {
 
-	transactions := ledger.ListTransactions()
+	transactions, err := ledger.ListTransactions()
+	if err != nil {
+		WriteJsonError(w, http.StatusInternalServerError, "database error")
+		return
+	}
 	response := make([]models.TransactionResponse, 0, len(transactions))
 	for _, tr := range transactions {
 		response = append(response, mapper.ToTransactionResponse(tr))
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	err := json.NewEncoder(w).Encode(response)
+	err = json.NewEncoder(w).Encode(response)
 	if err != nil {
 		log.Printf("failed to encode response: %v", err)
 	}

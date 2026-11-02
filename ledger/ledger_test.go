@@ -153,7 +153,10 @@ func TestAddTransaction(t *testing.T) {
 	})
 
 	t.Run("test list transactions", func(t *testing.T) {
-		tr := ListTransactions()
+		tr, err := ListTransactions()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if len(tr) != 1 {
 			t.Error("transaction count mismatch.")
 		}

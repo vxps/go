@@ -106,7 +106,12 @@ func main() {
 	fmt.Println()
 	fmt.Println("Saved transactions:")
 
-	for _, tx := range ledger.ListTransactions() {
+	transactions, err := ledger.ListTransactions()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, tx := range transactions {
 		fmt.Printf(
 			"ID=%d Amount=%d Category=%s Description=%s Date=%s\n",
 			tx.ID,
