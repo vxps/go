@@ -1,0 +1,440 @@
+openapi: 3.0.3
+info:
+  title: Cashapp API
+  description: HTTP API системы аналитики личных трат. Gateway проверяет JWT и вызывает Ledger и Auth по gRPC.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: auth
+  - name: budgets
+  - name: transactions
+  - name: reports
+  - name: health
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Некорректные данные
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Нет токена или токен недействителен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Timeout:
+      description: Превышен таймаут запроса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: budget exceeded
+    Credentials:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          example: alice
+        password:
+          type: string
+          example: secret123
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        login:
+          type: string
+          example: alice
+    Token:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          example: 86400
+    BudgetRequest:
+      type: object
+      required: [category, limit]
+      properties:
+        category:
+          type: string
+          example: food
+        limit:
+          type: integer
+          example: 5000
+        period:
+          type: string
+          example: month
+    Budget:
+      allOf:
+        - $ref: '#/components/schemas/BudgetRequest'
+    TransactionRequest:
+      type: object
+      required: [amount, category, date]
+      properties:
+        amount:
+          type: integer
+          example: 1500
+        category:
+          type: string
+          example: food
+        description:
+          type: string
+          example: lunch
+        date:
+          type: string
+          format: date
+          example: "2026-12-11"
+    Transaction:
+      allOf:
+        - type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+              example: 1
+        - $ref: '#/components/schemas/TransactionRequest'
+    CategorySummary:
+      type: object
+      properties:
+        category:
+          type: string
+          example: food
+        spent:
+          type: integer
+          example: 3000
+        limit:
+          type: integer
+          example: 5000
+        percent:
+          type: number
+          example: 60
+    Report:
+      type: object
+      properties:
+        from:
+          type: string
+          example: "2026-12-01"
+        to:
+          type: string
+          example: "2026-12-31"
+        total:
+          type: integer
+          example: 3700
+        totals:
+          type: object
+          additionalProperties:
+            type: number
+          example:
+            food: 3000
+            taxi: 700
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySummary'
+    ImportResult:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          example: 2
+        rejected:
+          type: integer
+          example: 1
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: integer
+                example: 1
+              error:
+                type: string
+                example: "validation error: amount must be greater than zero"
+security:
+  - bearerAuth: []
+paths:
+  /ping:
+    get:
+      tags: [health]
+      security: []
+      summary: Проверка, что Gateway запущен
+      responses:
+        '200':
+          description: pong
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: pong
+  /ready:
+    get:
+      tags: [health]
+      security: []
+      summary: Проверка доступности Ledger и Auth
+      responses:
+        '200':
+          description: Сервисы готовы
+        '503':
+          description: Один из сервисов недоступен
+  /api/auth/register:
+    post:
+      tags: [auth]
+      security: []
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Логин уже занят
+  /api/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Получение JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: Токен выдан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/budgets:
+    get:
+      tags: [budgets]
+      summary: Список бюджетов
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Budget'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '504':
+          $ref: '#/components/responses/Timeout'
+    post:
+      tags: [budgets]
+      summary: Создать или обновить бюджет категории
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetRequest'
+      responses:
+        '201':
+          description: Бюджет сохранён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/transactions:
+    get:
+      tags: [transactions]
+      summary: Список транзакций
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [transactions]
+      summary: Добавить транзакцию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '201':
+          description: Транзакция сохранена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Превышен бюджет категории, запись не создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/transactions/bulk:
+    post:
+      tags: [transactions]
+      summary: Пакетный импорт транзакций через пул воркеров
+      parameters:
+        - name: workers
+          in: query
+          schema:
+            type: integer
+            default: 4
+            maximum: 32
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '200':
+          description: Сводка импорта, в том числе при частичных отказах
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '504':
+          $ref: '#/components/responses/Timeout'
+  /api/transactions/import:
+    post:
+      tags: [transactions]
+      summary: Импорт транзакций из CSV
+      description: Колонки date, category, amount, description. Разделитель запятая или точка с запятой. Индекс ошибки — номер строки файла.
+      parameters:
+        - name: workers
+          in: query
+          schema:
+            type: integer
+            default: 4
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+              example: |
+                date,category,amount,description
+                2026-12-01,food,500,lunch
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Сводка импорта
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/transactions/export.csv:
+    get:
+      tags: [transactions]
+      summary: Экспорт транзакций в CSV
+      responses:
+        '200':
+          description: CSV-файл
+          content:
+            text/csv:
+              schema:
+                type: string
+  /api/reports/summary:
+    get:
+      tags: [reports]
+      summary: Отчёт по категориям за период
+      description: Траты по категориям, процент выполнения бюджета и общий итог. Результат кешируется в Redis на 30 секунд.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-12-01"
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-12-31"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '504':
+          $ref: '#/components/responses/Timeout'

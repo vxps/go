@@ -1,0 +1,6 @@
+.env
+bin/
+cover.html
+.DS_Store
+.idea/
+.vscode/

@@ -1,87 +1,34 @@
 # Ledger
 
-## Запуск инфраструктуры
+gRPC-сервис учёта трат: бюджеты, транзакции, отчёты, импорт и экспорт CSV.
 
-Для первого запуска PostgreSQL:
+## Пакеты
 
-```powershell
-docker run --name go-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=golab -p 5432:5432 -v golab-pgdata:/var/lib/postgresql/data -d postgres:16
+- `internal/domain` — сущности, ошибки, интерфейсы репозиториев и кеша.
+- `internal/repository/pg` — запросы к PostgreSQL.
+- `internal/service` — проверка бюджета, отчёт, пакетный импорт, CSV.
+- `internal/cache` — Redis.
+- `internal/app` — собирает сервис: подключается к базе и Redis, создаёт репозитории.
+- `internal/grpcserver` — gRPC-методы и перевод ошибок в gRPC-коды.
+
+## Запуск без Docker
+
+```bash
+export DATABASE_URL="postgres://postgres:postgres@localhost:5432/cashapp?sslmode=disable"
+goose -dir migrations postgres "$DATABASE_URL" up
+REDIS_ADDR=localhost:6379 go run ./cmd/ledger
 ```
 
-Для первого запуска Redis:
+Если Redis недоступен, сервис работает без кеша.
 
-```powershell
-docker run --name go-redis -p 6379:6379 -d redis:7-alpine
+## Проверка через grpcurl
+
+```bash
+grpcurl -plaintext -H 'x-user-id: 1' -d '{"category":"food","limit":5000}' \
+  localhost:50051 ledger.v1.LedgerService/SetBudget
 ```
 
-При последующих запусках:
+## Миграции
 
-```powershell
-docker start go-postgres go-redis
-```
-
-## Переменные окружения
-
-Основная строка подключения:
-
-```powershell
-$env:DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:5432/golab?sslmode=disable"
-```
-
-Настройки Redis:
-
-```powershell
-$env:REDIS_ADDR = "localhost:6379"
-$env:REDIS_DB = "0"
-```
-
-
-## Миграции базы данных
-
-Миграции расположены в `migrations/`.
-
-Для их выполнения используется Goose.
-
-Применить миграции из директории `ledger`:
-
-```powershell
-goose -dir ./migrations postgres $env:DATABASE_URL up
-```
-
-Откатить последнюю миграцию:
-
-```powershell
-goose -dir ./migrations postgres $env:DATABASE_URL down
-```
-
-Проверить состояние миграций:
-
-```powershell
-goose -dir ./migrations postgres $env:DATABASE_URL status
-```
-
-Основные таблицы:
-
-- `budgets` — бюджеты по категориям.
-- `expenses` — транзакции расходов.
-
-
-## Redis
-
-Метод `GetReportSummary` формирует отчёт по расходам за период.
-
-Результат кэшируется в Redis на 30 секунд.
-
-- Cache miss — данные читаются из PostgreSQL и сохраняются в Redis.
-- Cache hit — результат возвращается из Redis.
-
-Формат ключа: `report:summary:<from>:<to>`.
-
-## Сборка
-
-Из директории `ledger`:
-
-```powershell
-go mod tidy
-go build ./...
-```
+- `00001_create_tables.sql` — таблицы budgets и expenses.
+- `00002_add_user_id.sql` — колонка user_id, бюджет уникален в пределах пользователя.
