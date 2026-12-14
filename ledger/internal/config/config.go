@@ -21,7 +21,7 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		DatabaseURL:   os.Getenv("DATABASE_URL"),
-		RedisAddr:     os.Getenv("REDIS_ADDR"),
+		RedisAddr:     getEnv("REDIS_ADDR", "localhost:6379"),
 		RedisPassword: os.Getenv("REDIS_PASSWORD"),
 		GRPCPort:      getEnv("GRPC_PORT", "50051"),
 	}
