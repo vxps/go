@@ -14,7 +14,9 @@ Google Таблица -> gateway -> ledger -> PostgreSQL, Redis
 ```
 
 **Демонстрация:** [видео](https://drive.google.com/file/d/1JX1Ik4_dOkCNu9FcMPYVM4X2-wLbnA7c/view?usp=sharing) — пользователь вносит бюджеты и траты в Google Таблицу и получает отчёт.
+
 **Google Таблица:** [открыть](https://docs.google.com/spreadsheets/d/1qIzAqVzsQQOnmOXnsPKBqyPjPnKo3tSOprxKp_gfU3M/edit?usp=sharing)
+
 **API:** [openapi.yaml](gateway/internal/api/openapi.yaml), Swagger UI — `/docs` при запущенном стенде.
 
 ## Запуск
